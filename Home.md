@@ -11,5 +11,3 @@ Welcome to the **pp-mcp** manual. pp-mcp is a read-only [Model Context Protocol]
 5. [[Scripts]]
    - [[Scripts Function Reference|Scripts-Function-Reference]]
    - [[Scripts Example Scripts|Scripts-Example-Scripts]]
-
-> Status: skeleton — chapters are being filled in incrementally.
