@@ -7,7 +7,7 @@ This chapter is for using pp-mcp's tools directly — calling the MCP server fro
 
 ## Why call pp-mcp instead of parsing `.portfolio` files yourself?
 
-As covered in [[Introduction]], pp-mcp exists so that the `.portfolio` parsing and calculation logic (share balances, moving-average cost basis, currency-aware totals, cash-transfer sign handling, …) lives in one place. A script that talks to pp-mcp over MCP gets the same correctness guarantees as an AI assistant using the same tools — and stays working across Portfolio Performance format changes, since only pp-mcp needs to track those, not your script.
+As covered in [[Introduction]], pp-mcp exists so that the `.portfolio` parsing and calculation logic (share balances, FIFO/moving-average cost basis, currency-aware totals, cash-transfer sign handling, …) lives in one place. A script that talks to pp-mcp over MCP gets the same correctness guarantees as an AI assistant using the same tools — and stays working across Portfolio Performance format changes, since only pp-mcp needs to track those, not your script.
 
 ## Calling a tool from Python
 

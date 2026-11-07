@@ -78,15 +78,51 @@ Repeats the `get_holdings` valuation across a series of dates — for value-hist
 - **Parameters:** `portfolio_name` (optional), `date_from`/`date_to` (optional), `interval` (optional, default `monthly`), `source` (optional).
 - **Returns:** list of `{date, totalsByCurrency: {...}}`.
 
-### `get_unrealized_gains(portfolio_name?, date?, include_empty=false, security?, source?)`
-Unrealized gain per open position: current value minus cost basis, using the **moving-average-cost method** (Portfolio Performance's default, not FIFO). Without `portfolio_name`, all portfolios are aggregated; without `date`, the most recent price is used; `security` filters to a single position.
-- **Parameters:** `portfolio_name` (optional), `date` (optional), `include_empty` (optional), `security` (optional), `source` (optional).
-- **Returns:** list of positions with `avgCostPerShareWithFees`/`WithoutFees`, `costBasisWithFees`/`WithoutFees`, `unrealizedGainWithFees`/`WithoutFees` (`WithFees` includes buy/sell fees and taxes; `WithoutFees` excludes them), totals per currency.
+### Cost-basis methods (`method` parameter)
+The gain tools below take an optional `method` parameter:
 
-### `get_realized_gains(portfolio_name?, date_from?, date_to?, security?, source?)`
-Realized gain per security from sales (SALE/OUTBOUND_DELIVERY) in a date range, same moving-average-cost method as `get_unrealized_gains`. Without `portfolio_name`, all portfolios are aggregated; without a date range, the entire data set.
-- **Parameters:** `portfolio_name` (optional), `date_from`/`date_to` (optional), `security` (optional), `source` (optional).
-- **Returns:** list of positions with `sharesSold`, `proceedsWithFees`/`WithoutFees`, `costBasisWithFees`/`WithoutFees`, `realizedGainWithFees`/`WithoutFees`, totals per currency.
+- **`fifo`** (default) — first in, first out: every purchase/inbound delivery is its own lot, and sales consume the **oldest lots first**. This is the method German tax law prescribes (§ 20 (4) sentence 7 EStG), so use it whenever the result feeds into a tax estimate.
+- **`moving_average`** — moving-average cost, as shown by Portfolio Performance by default: all purchases are merged into one average price per portfolio, and every sale is costed at the current average.
+
+Both methods track cost basis **per portfolio/depot**. A `SECURITY_TRANSFER` between portfolios moves the consumed lots to the target portfolio, keeping their original purchase date. Over the whole history, realized + unrealized gain is identical for both methods — they only differ in *when* a gain is counted as realized.
+
+### `get_unrealized_gains(portfolio_name?, date?, include_empty=false, security?, method="fifo", include_lots?, source?)`
+Unrealized gain per open position: current value minus cost basis (see *Cost-basis methods* above). Without `portfolio_name`, all portfolios are aggregated; without `date`, the most recent price is used; `security` filters to a single position.
+- **Parameters:** `portfolio_name` (optional), `date` (optional), `include_empty` (optional), `security` (optional), `method` (optional, `fifo` or `moving_average`, default `fifo`), `include_lots` (optional; default: on when `security` is given, off otherwise; ignored for `moving_average`), `source` (optional).
+- **Returns:** list of positions with `avgCostPerShareWithFees`/`WithoutFees`, `costBasisWithFees`/`WithoutFees`, `unrealizedGainWithFees`/`WithoutFees` (`WithFees` includes buy/sell fees and taxes; `WithoutFees` excludes them), totals per currency, and the `method` used. With `include_lots`, each position additionally has `lots`: the remaining purchase lots, oldest first, each with `purchaseDate`, `portfolioName`, `shares`, `costPerShareWithFees`/`WithoutFees` and `costBasisWithFees`/`WithoutFees`.
+
+### `get_realized_gains(portfolio_name?, date_from?, date_to?, security?, method="fifo", source?)`
+Realized gain per security from sales (SALE/OUTBOUND_DELIVERY) in a date range (see *Cost-basis methods* above). Without `portfolio_name`, all portfolios are aggregated; without a date range, the entire data set. Purchases before `date_from` are still taken into account for the cost basis.
+- **Parameters:** `portfolio_name` (optional), `date_from`/`date_to` (optional), `security` (optional), `method` (optional, `fifo` or `moving_average`, default `fifo`), `source` (optional).
+- **Returns:** list of positions with `sharesSold`, `proceedsWithFees`/`WithoutFees`, `costBasisWithFees`/`WithoutFees`, `realizedGainWithFees`/`WithoutFees`, totals per currency, and the `method` used.
+
+### `simulate_sale(security, shares, price?, portfolio_name?, fees?, date?, method="fifo", source?)`
+Simulates selling `shares` of one security from one portfolio at `price` per share — "what gain would selling 10 shares at €450 produce?". Read-only: nothing is booked, the file is not touched. Under FIFO the oldest lots of that portfolio are consumed first.
+
+> **No tax calculation.** The result is the taxable gain *before* any tax-specific adjustments. Withholding tax rate, partial exemption for funds (*Teilfreistellung*), loss pots, remaining tax-free allowance and church tax are not part of the Portfolio Performance data — apply them yourself (or let the AI assistant do it, given that information).
+
+- **Parameters:** `security` (required; name, ISIN, WKN, ticker or UUID), `shares` (required; positive, fractions allowed), `price` (optional, per share in the security's currency; default: most recent price, or the price as of `date`), `portfolio_name` (optional, but **required if the security is held in more than one portfolio** — cost basis is tracked per portfolio), `fees` (optional, expected sale fees as an absolute amount, default `0`), `date` (optional, holdings as of this date; default: all transactions), `method` (optional, `fifo` or `moving_average`, default `fifo`), `source` (optional).
+- **Returns:** `security`, `portfolio`, `method`, `sharesSold`, `sharesHeldBefore`, `price`/`priceDate`/`priceSource` (`given` if passed in), `fees`, `grossProceeds`, `netProceeds` (gross minus fees), `costBasisWithFees`/`WithoutFees`, `gainWithFees` (net proceeds vs. cost basis incl. purchase fees) / `gainWithoutFees` (gross proceeds vs. cost basis excl. purchase fees), `consumedLots` (FIFO only: `purchaseDate`, `holdingDays`, `shares`, cost per share, cost basis, gain per lot) and `remainingPosition` (`shares`, cost basis, new average cost per share).
+- **Errors:** selling more shares than held in that portfolio, an ambiguous `security` (e.g. a name that also matches warrants on the same company — use the ISIN), a security held in several portfolios without `portfolio_name`, or no price available and none passed.
+
+Example (shortened):
+
+```json
+{
+  "security": {"name": "Siemens AG", "isin": "DE0007236101", "currencyCode": "EUR"},
+  "portfolio": {"name": "Broker"},
+  "method": "fifo",
+  "sharesSold": "10", "sharesHeldBefore": "40",
+  "price": "200", "priceSource": "given", "fees": "4.99",
+  "grossProceeds": "2000", "netProceeds": "1995.01",
+  "costBasisWithFees": "1105.00", "gainWithFees": "890.01",
+  "consumedLots": [
+    {"purchaseDate": "2018-03-12", "holdingDays": 3162, "shares": "6", "costPerShareWithFees": "105.00", "costBasisWithFees": "630.00"},
+    {"purchaseDate": "2019-07-01", "holdingDays": 2686, "shares": "4", "costPerShareWithFees": "118.75", "costBasisWithFees": "475.00"}
+  ],
+  "remainingPosition": {"shares": "30", "avgCostPerShareWithFees": "142.50"}
+}
+```
 
 ## Accounts
 

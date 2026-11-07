@@ -32,7 +32,19 @@ Maps to `get_unrealized_gains(portfolio_name="Growth", security="Apple")`. Examp
 
 > "What did I realize in gains from sales in 2025?"
 
-Maps to `get_realized_gains(date_from="2025-01-01", date_to="2025-12-31")` — per-security realized gain using Portfolio Performance's moving-average-cost method (not FIFO).
+Maps to `get_realized_gains(date_from="2025-01-01", date_to="2025-12-31")` — per-security realized gain, by default using **FIFO** (oldest shares sold first, as German tax law requires).
+
+> "How would that look with Portfolio Performance's average-price method?"
+
+Same tool with `method="moving_average"` — the cost basis then matches what Portfolio Performance shows by default. Over a single year the two can differ noticeably; over the whole history, realized + unrealized gain is the same either way.
+
+> "How much tax would I pay if I sold another 10 Siemens shares at €200?"
+
+Maps to `simulate_sale(security="Siemens", shares=10, price=200)` — FIFO cost basis of the 10 oldest shares, gain and the remaining position. pp-mcp itself doesn't calculate tax, so the assistant applies the tax rules on top (in Germany e.g. 25% withholding tax + 5.5% solidarity surcharge, partial exemption for funds). Example answer: *"Selling 10 shares at €200 would use your 6 shares bought in March 2018 (€105) and 4 from July 2019 (€118.75): cost basis €1,105, gain €890 after fees. At 26.375% that's about €235 in tax — less if you still have tax-free allowance left this year."* If the security is held in more than one portfolio, the assistant asks which one (cost basis is per portfolio).
+
+> "Which of my Siemens shares would be sold first?"
+
+Maps to `get_unrealized_gains(security="Siemens")` — with a `security` filter, the result includes the remaining FIFO purchase lots (date, shares, cost per share), oldest first.
 
 ## Dividends & transactions
 
